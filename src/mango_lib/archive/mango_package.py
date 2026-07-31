@@ -9,20 +9,24 @@ The only compulsory arguments of the packaging function are
 """
 
 import functools
+import hashlib
 import io
 import json
-from pathlib import Path
-from typing import Generator, Iterable
+import pathlib
+import tarfile
+
+from typing import Generator, Iterable, Callable
 
 from irods.collection import iRODSCollection
 from irods.data_object import iRODSDataObject
+from irods.session import iRODSSession
 from mango_mdconverter.md2dict import convert_metadata_to_dict
 
 from mango_lib.archive import mango_tar
 
 MANIFEST_PREFIX = "data"
 MANIFEST_NAME = "manifest-sha256.txt"
-LOCAL_FOLDER = Path(".")
+LOCAL_FOLDER = pathlib.Path(".")
 
 MANIFEST_PATH = LOCAL_FOLDER / MANIFEST_NAME
 
@@ -50,7 +54,7 @@ def add_irods_metadata_to_tar(
     metadata_base_path = (
         item.item.path
         if isinstance(item.item, iRODSDataObject)
-        else str(Path(item.item.path) / item.item.name)
+        else str(pathlib.Path(item.item.path) / item.item.name)
     )
     tar_input_item = mango_tar.BytesInputItem(
         bytes_buff,
@@ -187,7 +191,6 @@ def parse_folder_iterator(
         )
 
 
-# @todo make restartable as well
 def package_dataset(
     file_iterator: Iterable,
     dest_tar_object: iRODSDataObject | Path,
@@ -239,3 +242,104 @@ def package_dataset(
         if return_orchestrator
         else (restart_output, None)
     )
+
+
+def compute_sha256(
+    fp,
+    chunk_size: int = 16 * 1024 * 1024,
+    stream_callback: Callable | None = None,
+):
+    """Compute sha256 checksum with a filepointer as input"""
+    hash_sha256 = hashlib.sha256()
+    for chunk in iter(lambda: fp.read(chunk_size), b""):
+        hash_sha256.update(chunk)
+        if stream_callback:
+            stream_callback(len(chunk))
+    return hash_sha256.hexdigest()
+
+
+def compute_checksums_from_irods_tar(
+    irods_session: iRODSSession,
+    path_to_tar: str,
+    output_manifest_path: str,
+    stream_callback: Callable | None = None,
+    file_callback: Callable | None = None,
+):
+    """Finish Me"""
+
+    # @todo implement and do something with the callbacks
+    # or implement something like the tar orchestrator?
+    with irods_session.data_objects.open(path_to_tar, "r") as irods_tar_fp:
+        with tarfile.open(fileobj=irods_tar_fp, mode="r") as tar_fp:
+            with pathlib.Path(output_manifest_path).open("w") as output_manifest_fp:
+                while tar_info := tar_fp.next():
+                    if tar_info.isfile():
+                        with tar_fp.extractfile(tar_info) as fp:
+                            computed_hash = compute_sha256(
+                                fp, stream_callback=stream_callback
+                            )
+                            output_manifest_fp.write(
+                                f"{computed_hash} {tar_info.name}\n"
+                            )
+                            if file_callback:
+                                file_callback(
+                                    tar_info.name, tar_info.size, computed_hash
+                                )
+
+
+def compare_checksums_from_files(
+    from_input: str, from_tar: str, input_prefix="", tar_prefix=""
+):
+    """compare checksums from input lists of which the elements are not necessarily in the
+    same order or even the same list size
+
+    """
+    # Using more_itertools.filter_map
+    cs_input_d = {}  # {path: checksum}
+    cs_tar_d = {}
+    with pathlib.Path(from_input).open("r") as input_mf_fp:
+        for line in input_mf_fp:
+            item = line.rstrip().split(" ", 1)  # path may also contain whitespaces
+            if len(item) == 2:
+                cs_input_d[input_prefix + item[1]] = item[0]
+    with pathlib.Path(from_tar).open("r") as tar_mf_fp:
+        for line in tar_mf_fp:
+            item = line.rstrip().split(" ", 1)
+            if len(item) == 2:
+                cs_tar_d[tar_prefix + item[1]] = item[0]
+
+    not_found = {}
+    mis_match = {}
+
+    for path, checksum in cs_input_d.items():
+        tar_checksum = cs_tar_d.get(path, None)
+        if tar_checksum:
+            if checksum != tar_checksum:
+                mis_match[path] = f"{checksum} {tar_checksum}"
+        else:
+            not_found[path] = checksum
+
+    if not_found or mis_match:
+        # write the problematic paths to a file for later inspection
+        message = ""
+        if not_found:
+            with (pathlib.Path(from_input).parent / "checksums_not_found.txt").open(
+                "w"
+            ) as nf_fp:
+                for item in not_found:
+                    nf_fp.write(f"{not_found[item]} {item}\n")
+            message += f"{len(not_found)} items were not found. "
+        if mis_match:
+            with (pathlib.Path(from_input).parent / "checksums_mis_match.txt").open(
+                "w"
+            ) as missing_fp:
+                for item in mis_match:
+                    # The format is first the checksum as read + SPACE + checksum from tar + PATH
+                    missing_fp.write(f"{mis_match[item]} {item}\n")
+            message += (
+                f"{len(mis_match)} items were found but the checksum does not match."
+            )
+
+        raise ValueError(f"The match is not perfect: {message}")
+
+    return True
