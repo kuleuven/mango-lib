@@ -14,8 +14,7 @@ import io
 import json
 import pathlib
 import tarfile
-
-from typing import Generator, Iterable, Callable
+from collections.abc import Callable, Generator, Iterable
 
 from irods.collection import iRODSCollection
 from irods.data_object import iRODSDataObject
@@ -74,7 +73,7 @@ def add_irods_metadata_to_tar(
 def bag_tar(
     orchestrator: mango_tar.TarOrchestrator,
     dataset_name: str,
-    manifest_path: Path = MANIFEST_PATH,
+    manifest_path: pathlib.Path = MANIFEST_PATH,
     rel_path: str = str(LOCAL_FOLDER),
 ):
     manifest_tar_input = mango_tar.FileInputItem(
@@ -103,7 +102,7 @@ def bag_tar(
 
 def packaging_orchestrator(
     orchestrator: mango_tar.TarOrchestrator = None,
-    manifest_path: Path = MANIFEST_PATH,
+    manifest_path: pathlib.Path = MANIFEST_PATH,
     dataset_name: str = "",
     metadata_tar: io.BufferedWriter | None = None,
 ):
@@ -162,7 +161,7 @@ def parse_file_iterator(
             yield file
         elif isinstance(file, iRODSDataObject):
             class_name = mango_tar.iRODSInputItem
-        elif isinstance(file, Path):
+        elif isinstance(file, pathlib.Path):
             class_name = mango_tar.FileInputItem
         else:
             raise TypeError(f"File type not supported for: {file}")
@@ -193,12 +192,12 @@ def parse_folder_iterator(
 
 def package_dataset(
     file_iterator: Iterable,
-    dest_tar_object: iRODSDataObject | Path,
+    dest_tar_object: iRODSDataObject | pathlib.Path,
     base_path: str,  # to compute relative paths
     dataset_name: str = "dummy_dataset",
     folder_iterator: Iterable | None = None,
     orchestrator: mango_tar.TarOrchestrator | None = None,
-    local_folder: Path = LOCAL_FOLDER,
+    local_folder: pathlib.Path = LOCAL_FOLDER,
     manifest_name: str = MANIFEST_NAME,
     add_metadata_tar: bool = False,
     last_good_write: dict | None = None,
