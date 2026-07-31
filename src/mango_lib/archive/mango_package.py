@@ -321,12 +321,14 @@ def compare_checksums_from_files(
 
     if not_found or mis_match:
         # write the problematic paths to a file for later inspection
+        message = ""
         if not_found:
             with (pathlib.Path(from_input).parent / "checksums_not_found.txt").open(
                 "w"
             ) as nf_fp:
                 for item in not_found:
                     nf_fp.write(f"{not_found[item]} {item}\n")
+            message += f"{len(not_found)} items were not found. "
         if mis_match:
             with (pathlib.Path(from_input).parent / "checksums_mis_match.txt").open(
                 "w"
@@ -334,7 +336,10 @@ def compare_checksums_from_files(
                 for item in mis_match:
                     # The format is first the checksum as read + SPACE + checksum from tar + PATH
                     missing_fp.write(f"{mis_match[item]} {item}\n")
+            message += (
+                f"{len(mis_match)} items were found but the checksum does not match."
+            )
 
-        raise ValueError("Checksum error")
+        raise ValueError(f"The match is not perfect: {message}")
 
     return True
