@@ -8,8 +8,9 @@ import logging
 import pathlib
 import tarfile
 import time
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
-from typing import Any, Iterator
+from typing import Any
 
 import humanize
 from irods.collection import iRODSCollection

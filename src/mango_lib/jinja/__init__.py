@@ -30,6 +30,7 @@ app.jinja_env.add_extension(MangoJinjaExtension)
 
 import base64
 import binascii
+import bisect
 import datetime
 import json
 import os
@@ -253,6 +254,48 @@ def mango_filesizeformat(value, binary=False, wrap_element="span"):
         f'<{wrap_element} title="{value} bytes">{do_filesizeformat(value, binary=binary)}</{wrap_element}>'
     )
 
+
 @MangoJinjaExtension.template_filter()
 def pprint_as_json(anything, indent=2):
     return json.dumps(anything, indent=indent)
+
+
+class IntervalMapper:
+    def __init__(self, intervals, no_match=None):
+        """
+        Initializes the mapper.
+        intervals: List of tuples like ((start, end), value)
+        """
+        # Sort intervals by their start value to ensure binary search works
+        self.sorted_intervals = sorted(intervals, key=lambda x: x[0][0])
+
+        # Extract just the start boundaries for fast binary searching
+        self.starts = [item[0][0] for item in self.sorted_intervals]
+        self.no_match = no_match  # Value to return if no match is found
+
+    def map_number(self, number: float):
+        """Finds the predefined value for a given positive integer."""
+        if not self.starts:
+            return self.no_match
+
+        # Find the insertion point where 'number' would fit in the sorted starts
+        idx = bisect.bisect_right(self.starts, number) - 1
+
+        # Check if the index is valid and the number falls within the interval bounds
+        if idx >= 0:
+            (start, end), value = self.sorted_intervals[idx]
+            if start <= number <= end:
+                return value
+
+        return self.no_match  # Return the no_match value if the number doesn't fall into any valid interval
+
+
+@MangoJinjaExtension.template_filter()
+def map_intervals(number: float, intervals, no_match=None):
+    """
+    Maps a number (float, int) to its corresponding predefined value based on the provided intervals.
+    intervals: List of tuples like ((start, end), value)
+    number: The number to map
+    """
+    mapper = IntervalMapper(intervals, no_match=no_match)
+    return mapper.map_number(number)

@@ -6,8 +6,8 @@ from pytest_cases import parametrize
 
 from mango_lib.archive import mango_package, mango_tar
 
-INPUT_DATA = Path("tests/input_data")
-CASES_JSON = Path("tests/test_mango_tar_cases.json")
+INPUT_DATA = Path("tests/archive/input_data")
+CASES_JSON = Path("tests/archive/test_mango_tar_cases.json")
 
 with open(CASES_JSON) as file:
     cases = json.load(file)
@@ -146,7 +146,8 @@ def case_package_irods_to_irods(case, irods_session, test_collection, tmp_path):
 
     if not irods_session.collections.exists(parent_collection):
         irods_session.collections.create(parent_collection)
-    restart_output, orchestrator = mango_package.package_dataset(
+
+    _restart_output, _orchestrator = mango_package.package_dataset(
         file_iterator=get_files(irods_session, contract_data_objects),
         dest_tar_object=package,
         base_path=input_data,
