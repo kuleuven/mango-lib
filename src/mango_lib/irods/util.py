@@ -1,4 +1,6 @@
+import yaml
 from irods.access import iRODSAccess
+from irods.data_object import iRODSDataObject
 from irods.session import iRODSSession
 
 
