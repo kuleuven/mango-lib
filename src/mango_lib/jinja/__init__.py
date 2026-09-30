@@ -226,7 +226,7 @@ def convert_timestamp_datetime(ts: int | float) -> datetime.datetime:
 
 
 @MangoJinjaExtension.template_filter()
-def format_timestamp(ts: int | float, format: str = "%Y-%m-%d %H:%M:%S") -> str:
+def format_timestamp_from_float(ts: float, format: str = "%Y-%m-%d %H:%M:%S") -> str:
     if format.lower() == "iso":
         return datetime.datetime.fromtimestamp(ts).isoformat()
     elif format.lower() == "iso-seconds":
