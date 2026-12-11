@@ -1,11 +1,18 @@
+import dotenv
 import os
+import pytest
 import uuid
 from irods.access import iRODSAccess
 from irods.session import iRODSSession
 from pytest_cases import fixture
 
-ZONE = "gbiomed"
-TEST_PROJECT = "datateam_gbiomed"
+dotenv.load_dotenv()
+
+TEST_ZONE = os.getenv("TEST_ZONE", "") # define for corroboration
+TEST_PROJECT = os.getenv("TEST_PROJECT", "") # defaults to user
+TEST_ACL_USER1 = os.getenv("TEST_ACL_USER1", "alice")
+TEST_ACL_USER2 = os.getenv("TEST_ACL_USER2", "bob")
+
 
 from mango_lib.irods import acls
 
@@ -27,17 +34,18 @@ def irods_session():
         "IRODS_ENVIRONMENT_FILE", os.path.expanduser("~/.irods/irods_environment.json")
     )
     session = iRODSSession(irods_env_file=env_file)
-    assert session.zone == ZONE
+    assert session.zone == TEST_ZONE, F"The iRODS zone is {session.zone} instead of {TEST_ZONE}"
 
     yield session
     session.cleanup()
 
 @fixture(scope="module")
 def collection(irods_session):
-    path = f"/{ZONE}/home/{TEST_PROJECT}/mangoflow_acl_tests"
+    project_dir = TEST_PROJECT or irods_session.username
+    path = f"/{irods_session.zone}/home/{project_dir}/mangoflow_acl_tests"
     if not irods_session.collections.exists(path):
         irods_session.collections.create(path)
-        irods_session.acls.set(iRODSAccess("write", path, TEST_PROJECT))
+        irods_session.acls.set(iRODSAccess("write", path, project_dir))
     return path
 
 @fixture(scope="module")
@@ -46,13 +54,13 @@ def acls_dictA(irods_session):
 
 @fixture(scope="module")
 def acls_dictB(irods_session):
-    acls_dict = {TEST_PROJECT: "read", "public": "write", "u0118974": "own"}
+    acls_dict = {TEST_PROJECT: "read", "public": "write", TEST_ACL_USER1: "own"}
     acls_dict[irods_session.username] = "own"
     return acls_dict
 
 @fixture(scope="module")
 def acls_dictC(irods_session):
-    acls_dict = {TEST_PROJECT: "own", "public": "null", "u0112360": "write"}
+    acls_dict = {TEST_PROJECT: "own", "public": "null", TEST_ACL_USER2: "write"}
     acls_dict[irods_session.username] = "own"
     return acls_dict
 
@@ -97,27 +105,27 @@ def test_inherit_to_data_object_irods(irods_session, data_object_with_acls, coll
     obj_acls_dict = acls.acls_to_dict(irods_session, data_object_with_acls)
     assert obj_acls_dict[TEST_PROJECT] == "read_object", f"{TEST_PROJECT} must have read rights"
     assert obj_acls_dict["public"] == "modify_object", "public must have write rights"
-    if "u0112360" != irods_session.username:
-        assert "u0112360" not in obj_acls_dict, "u0112360 should have no rights"
+    if TEST_ACL_USER2 != irods_session.username:
+        assert TEST_ACL_USER2 not in obj_acls_dict, "u0112360 should have no rights"
     acls.inherit_permissions(irods_session, data_object_with_acls, collection_with_acls_B)
     new_obj_acls_dict = acls.acls_to_dict(irods_session, data_object_with_acls)
     assert new_obj_acls_dict[TEST_PROJECT] == "own", f"{TEST_PROJECT} must have own rights"
     assert "public" not in new_obj_acls_dict, "public should have no rights"
-    assert new_obj_acls_dict["u0112360"] == "modify_object", "u0112360 must have write rights"
+    assert new_obj_acls_dict[TEST_ACL_USER2] == "modify_object", "u0112360 must have write rights"
 
 def test_inherit_to_collection_irods(irods_session, collection_with_acls_A, collection_with_acls_B):
     coll_acls_dictA = acls.acls_to_dict(irods_session, collection_with_acls_A)
     assert coll_acls_dictA[TEST_PROJECT] == "read_object", f"{TEST_PROJECT} must have read rights"
     assert coll_acls_dictA["public"] == "modify_object", "public must have write rights"
-    assert coll_acls_dictA["u0118974"] == "own", "u0118974 must have own rights"
-    if "u0112360" != irods_session.username:
-        assert "u0112360" not in coll_acls_dictA, "u0112360 should not have rights"
+    assert coll_acls_dictA[TEST_ACL_USER1] == "own", "u0118974 must have own rights"
+    if TEST_ACL_USER2 != irods_session.username:
+        assert TEST_ACL_USER2 not in coll_acls_dictA, "u0112360 should not have rights"
     acls.inherit_permissions(irods_session, collection_with_acls_A, collection_with_acls_B)
     new_coll_acls_dict = acls.acls_to_dict(irods_session, collection_with_acls_B)
     assert new_coll_acls_dict[TEST_PROJECT] == "own", f"{TEST_PROJECT} must have own rights"
     assert "public" not in new_coll_acls_dict, "public should have no access"
-    assert new_coll_acls_dict["u0112360"] == "modify_object", "u0112360 should have write rights"
-    if "u0118974" != irods_session.username:
-        assert "u0118974" not in new_coll_acls_dict, "u0118974 should have no access"
+    assert new_coll_acls_dict[TEST_ACL_USER2] == "modify_object", "u0112360 should have write rights"
+    if TEST_ACL_USER1 != irods_session.username:
+        assert TEST_ACL_USER1 not in new_coll_acls_dict, "u0118974 should have no access"
     
     
