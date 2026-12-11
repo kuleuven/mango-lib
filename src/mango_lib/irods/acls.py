@@ -1,0 +1,21 @@
+from irods.access import iRODSAccess
+from irods.collection import iRODSCollection
+from irods.data_object import iRODSDataObject
+from irods.session import iRODSSession
+
+def acls_to_dict(irods_session: iRODSSession, item: iRODSCollection | iRODSDataObject):
+    return {acl.user_name: acl.access_name for acl in irods_session.acls.get(item)}
+
+def acls_from_dict(acls_dict: dict[str, str], path: str):
+    return [iRODSAccess(access_name, path, user_name) for user_name, access_name in acls_dict.items()]
+
+def inherit_permissions(irods_session: iRODSSession, item: iRODSCollection | iRODSDataObject, parent: iRODSCollection):
+    source_access = acls_to_dict(irods_session, item)
+    destination_access = acls_to_dict(irods_session, parent)
+    source_access.update(destination_access) # override accesses for the same user
+    for user_name in source_access.keys():
+        if user_name not in destination_access:
+            source_access[user_name] = "null" # remove accesses missing from source
+    for acl in acls_from_dict(source_access, str(item.path)):
+        irods_session.acls.set(acl)
+
