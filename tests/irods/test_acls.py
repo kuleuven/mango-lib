@@ -106,26 +106,26 @@ def test_inherit_to_data_object_irods(irods_session, data_object_with_acls, coll
     assert obj_acls_dict[TEST_PROJECT] == "read_object", f"{TEST_PROJECT} must have read rights"
     assert obj_acls_dict["public"] == "modify_object", "public must have write rights"
     if TEST_ACL_USER2 != irods_session.username:
-        assert TEST_ACL_USER2 not in obj_acls_dict, "u0112360 should have no rights"
+        assert TEST_ACL_USER2 not in obj_acls_dict, f"{TEST_ACL_USER2} should have no rights"
     acls.inherit_permissions(irods_session, data_object_with_acls, collection_with_acls_B)
     new_obj_acls_dict = acls.acls_to_dict(irods_session, data_object_with_acls)
     assert new_obj_acls_dict[TEST_PROJECT] == "own", f"{TEST_PROJECT} must have own rights"
     assert "public" not in new_obj_acls_dict, "public should have no rights"
-    assert new_obj_acls_dict[TEST_ACL_USER2] == "modify_object", "u0112360 must have write rights"
+    assert new_obj_acls_dict[TEST_ACL_USER2] == "modify_object", f"{TEST_ACL_USER2} must have write rights"
 
 def test_inherit_to_collection_irods(irods_session, collection_with_acls_A, collection_with_acls_B):
     coll_acls_dictA = acls.acls_to_dict(irods_session, collection_with_acls_A)
     assert coll_acls_dictA[TEST_PROJECT] == "read_object", f"{TEST_PROJECT} must have read rights"
     assert coll_acls_dictA["public"] == "modify_object", "public must have write rights"
-    assert coll_acls_dictA[TEST_ACL_USER1] == "own", "u0118974 must have own rights"
+    assert coll_acls_dictA[TEST_ACL_USER1] == "own", f"{TEST_ACL_USER1} must have own rights"
     if TEST_ACL_USER2 != irods_session.username:
-        assert TEST_ACL_USER2 not in coll_acls_dictA, "u0112360 should not have rights"
+        assert TEST_ACL_USER2 not in coll_acls_dictA, f"{TEST_ACL_USER2} should not have rights"
     acls.inherit_permissions(irods_session, collection_with_acls_A, collection_with_acls_B)
     new_coll_acls_dict = acls.acls_to_dict(irods_session, collection_with_acls_B)
     assert new_coll_acls_dict[TEST_PROJECT] == "own", f"{TEST_PROJECT} must have own rights"
     assert "public" not in new_coll_acls_dict, "public should have no access"
-    assert new_coll_acls_dict[TEST_ACL_USER2] == "modify_object", "u0112360 should have write rights"
+    assert new_coll_acls_dict[TEST_ACL_USER2] == "modify_object", f"{TEST_ACL_USER2} should have write rights"
     if TEST_ACL_USER1 != irods_session.username:
-        assert TEST_ACL_USER1 not in new_coll_acls_dict, "u0118974 should have no access"
+        assert TEST_ACL_USER1 not in new_coll_acls_dict, f"{TEST_ACL_USER1} should have no access"
     
     
