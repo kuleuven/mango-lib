@@ -24,5 +24,5 @@ def inherit_permissions(irods_session: iRODSSession, item: iRODSCollection | iRO
             irods_session.acls.set(acl, recursive=True)
     if isinstance(item, iRODSCollection):
         inheritance_acl = "inherit" if parent.inheritance else "noinherit"
-        irods.acls.set(iRODSAccess(inheritance_acl, item.path), recursive=True)
+        irods_session.acls.set(iRODSAccess(inheritance_acl, item.path), recursive=True)
 
