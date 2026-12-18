@@ -3,8 +3,10 @@ import os
 import pytest
 import uuid
 from irods.access import iRODSAccess
+from irods.collection import iRODSCollection
 from irods.session import iRODSSession
 from pytest_cases import fixture
+
 
 dotenv.load_dotenv()
 
@@ -30,12 +32,9 @@ def test_acls_from_dict():
 # @todo use monkeypatching like test_query.py
 @fixture(scope="module")
 def irods_session():
-    env_file = os.getenv(
-        "IRODS_ENVIRONMENT_FILE", os.path.expanduser("~/.irods/irods_environment.json")
-    )
-    session = iRODSSession(irods_env_file=env_file)
-    assert session.zone == TEST_ZONE, F"The iRODS zone is {session.zone} instead of {TEST_ZONE}"
-
+    
+    from mango_lib.irods.auth import get_zone_operator_session
+    session = get_zone_operator_session(TEST_ZONE, client_user = os.getenv("TEST_ACL_USER1", "operator"))
     yield session
     session.cleanup()
 
@@ -75,23 +74,31 @@ def data_object_with_acls(irods_session, collection, acls_dictA):
     irods_session.data_objects.unlink(data_object_path, force=True)
 
 @fixture(scope="module")
-def collection_with_acls_A(irods_session, collection, acls_dictB):
-    collection_path = f"{collection}/acls_test_collection_{uuid.uuid4()}.txt"
+def collections_with_acls_A(irods_session, collection, acls_dictB):
+    collection_path = f"{collection}/acls_test_collection_A"
     collection = irods_session.collections.create(collection_path)
+    children = [
+        irods_session.collections.create(collection_path + "/child"),
+        irods_session.collections.create(collection_path + "/child/grandchild"),
+        irods_session.data_objects.create(collection_path + "/child_object.txt"),
+        irods_session.data_objects.create(collection_path + "/child/grandchild_object.txt")
+    ]
     acls_list = acls.acls_from_dict(acls_dictB, collection_path)
     for acl_item in acls_list:
-        irods_session.acls.set(acl_item)
-    yield collection
-    irods_session.collections.remove(collection_path, force=True)
+        irods_session.acls.set(acl_item, recursive=True)
+    irods_session.acls.set(iRODSAccess("noinherit", collection_path), recursive=True)
+    yield irods_session.collections.get(collection_path), children
+    irods_session.collections.remove(collection_path, recurse=True, force=True)
 
 @fixture(scope="module")
 def collection_with_acls_B(irods_session, collection, acls_dictC):
-    collection_path = f"{collection}/acls_test_collection_{uuid.uuid4()}.txt"
+    collection_path = f"{collection}/acls_test_collection_B"
     collection = irods_session.collections.create(collection_path)
     acls_list = acls.acls_from_dict(acls_dictC, collection_path)
     for acl_item in acls_list:
         irods_session.acls.set(acl_item)
-    yield collection
+    irods_session.acls.set(iRODSAccess("inherit", collection_path))
+    yield irods_session.collections.get(collection_path)
     irods_session.collections.remove(collection_path, force=True)
 
 def test_acls_to_dict_irods(irods_session, data_object_with_acls):
@@ -106,26 +113,35 @@ def test_inherit_to_data_object_irods(irods_session, data_object_with_acls, coll
     assert obj_acls_dict[TEST_PROJECT] == "read_object", f"{TEST_PROJECT} must have read rights"
     assert obj_acls_dict["public"] == "modify_object", "public must have write rights"
     if TEST_ACL_USER2 != irods_session.username:
-        assert TEST_ACL_USER2 not in obj_acls_dict, "u0112360 should have no rights"
+        assert TEST_ACL_USER2 not in obj_acls_dict, f"{TEST_ACL_USER2} should have no rights"
     acls.inherit_permissions(irods_session, data_object_with_acls, collection_with_acls_B)
     new_obj_acls_dict = acls.acls_to_dict(irods_session, data_object_with_acls)
     assert new_obj_acls_dict[TEST_PROJECT] == "own", f"{TEST_PROJECT} must have own rights"
     assert "public" not in new_obj_acls_dict, "public should have no rights"
-    assert new_obj_acls_dict[TEST_ACL_USER2] == "modify_object", "u0112360 must have write rights"
+    assert new_obj_acls_dict[TEST_ACL_USER2] == "modify_object", f"{TEST_ACL_USER2} must have write rights"
 
-def test_inherit_to_collection_irods(irods_session, collection_with_acls_A, collection_with_acls_B):
-    coll_acls_dictA = acls.acls_to_dict(irods_session, collection_with_acls_A)
+def test_inherit_to_collection_irods(irods_session, collections_with_acls_A, collection_with_acls_B, subtests):
+    target_collection, children = collections_with_acls_A
+
+    coll_acls_dictA = acls.acls_to_dict(irods_session, target_collection)
     assert coll_acls_dictA[TEST_PROJECT] == "read_object", f"{TEST_PROJECT} must have read rights"
     assert coll_acls_dictA["public"] == "modify_object", "public must have write rights"
-    assert coll_acls_dictA[TEST_ACL_USER1] == "own", "u0118974 must have own rights"
+    assert coll_acls_dictA[TEST_ACL_USER1] == "own", f"{TEST_ACL_USER1} must have own rights"
     if TEST_ACL_USER2 != irods_session.username:
-        assert TEST_ACL_USER2 not in coll_acls_dictA, "u0112360 should not have rights"
-    acls.inherit_permissions(irods_session, collection_with_acls_A, collection_with_acls_B)
-    new_coll_acls_dict = acls.acls_to_dict(irods_session, collection_with_acls_B)
-    assert new_coll_acls_dict[TEST_PROJECT] == "own", f"{TEST_PROJECT} must have own rights"
-    assert "public" not in new_coll_acls_dict, "public should have no access"
-    assert new_coll_acls_dict[TEST_ACL_USER2] == "modify_object", "u0112360 should have write rights"
-    if TEST_ACL_USER1 != irods_session.username:
-        assert TEST_ACL_USER1 not in new_coll_acls_dict, "u0118974 should have no access"
+        assert TEST_ACL_USER2 not in coll_acls_dictA, f"{TEST_ACL_USER2} should not have rights"
+    assert not target_collection.inheritance
+    assert collection_with_acls_B.inheritance
+    acls.inherit_permissions(irods_session, target_collection, collection_with_acls_B)
+    for item in [target_collection] + children:
+        with subtests.test(message=item.path, item=item):
+            item = item.manager.get(item.path)
+            new_coll_acls_dict = acls.acls_to_dict(irods_session, item)
+            assert new_coll_acls_dict[TEST_PROJECT] == "own", f"{TEST_PROJECT} must have own rights"
+            assert "public" not in new_coll_acls_dict, "public should have no access"
+            assert new_coll_acls_dict[TEST_ACL_USER2] == "modify_object", f"{TEST_ACL_USER2} should have write rights"
+            if TEST_ACL_USER1 != irods_session.username:
+                assert TEST_ACL_USER1 not in new_coll_acls_dict, f"{TEST_ACL_USER1} should have no access"
+            if isinstance(item, iRODSCollection):
+                assert item.inheritance
     
     
