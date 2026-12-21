@@ -51,7 +51,7 @@ export TEST_MANGO_TAR_COLLECTION=/path/to/my/collection
 
 2. Setup files for tarring
 ```
-python tests/test_mango_tar_setup.py
+python tests/archive/test_mango_tar_setup.py
 ```
 
 You can execute this step once, and keep the data for future test runs

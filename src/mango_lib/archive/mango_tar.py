@@ -557,8 +557,8 @@ def flush_checksums(
 
 
 def create_tar_from_iterators_and_orchestrator(
-    object_iterator,
-    collection_iterator,
+    object_iterator: Iterator[TarInputItem],
+    collection_iterator: Iterator[TarInputItem],
     dest_tar,
     orchestrator: TarOrchestrator,
 ):
@@ -613,8 +613,8 @@ def create_tar_from_iterators_and_orchestrator(
 
 
 def restartable_tar(
-    object_iterator: Iterator[iRODSDataObject | pathlib.Path],
-    collection_iterator: Iterator[iRODSCollection],
+    object_iterator: Iterator[TarInputItem],
+    collection_iterator: Iterator[TarInputItem],
     dest_tar_object: iRODSDataObject | pathlib.Path,
     orchestrator: TarOrchestrator | None = None,
     last_good_write: dict | None = None,

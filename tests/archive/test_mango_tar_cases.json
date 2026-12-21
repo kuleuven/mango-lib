@@ -1,10 +1,18 @@
-[ {
+[
+  {
     "name": "simple_data",
     "input_data": "simple_data/data",
     "manifest": "simple_data/manifest_simple_data.txt",
     "dir": "simple_data",
     "input_data_location": ["local", "irods"],
-    "tar_location": ["local", "irods"]
+    "tar_location": ["local", "irods"],
+    "last_good_write_path": "/simple_data/data/file_5.txt",
+    "last_good_write_json": {
+      "path": "",
+      "tar_file_end": 6144,
+      "files_written": 6,
+      "bytes_written": 60
+    }
   },
 
   {
@@ -13,9 +21,14 @@
     "manifest": "strange_characters_data/manifest_strange_characters_data.txt",
     "dir": "strange_characters",
     "input_data_location": ["local", "irods"],
-    "tar_location": ["local", "irods"]
-
-
+    "tar_location": ["local", "irods"],
+    "last_good_write_path": "/strange_characters_data/data/file_!.txt",
+    "last_good_write_json": {
+      "path": "",
+      "tar_file_end": 2048,
+      "files_written": 2,
+      "bytes_written": 20
+    }
   },
   {
     "name": "nested_data",
@@ -23,8 +36,14 @@
     "manifest": "nested_data/manifest_nested_data.txt",
     "dir": "nested_data",
     "input_data_location": ["local", "irods"],
-    "tar_location": ["local", "irods"]
-
+    "tar_location": ["local", "irods"],
+    "last_good_write_path": "/nested_data/data/file_5.txt",
+    "last_good_write_json": {
+      "path": "",
+      "tar_file_end": 6144,
+      "files_written": 6,
+      "bytes_written": 60
+    }
   },
   {
     "name": "empty_folder_data",
@@ -32,8 +51,14 @@
     "manifest": "empty_folder_data/manifest_empty_folder_data.txt",
     "dir": "empty_folder_data",
     "input_data_location": ["local", "irods"],
-    "tar_location": ["local", "irods"]
-
+    "tar_location": ["local", "irods"],
+    "last_good_write_path": "/empty_folder_data/data/not_empty_dir/file_5.txt",
+    "last_good_write_json": {
+      "path": "",
+      "tar_file_end": 6144,
+      "files_written": 6,
+      "bytes_written": 60
+    }
   },
   {
     "name": "simple_data_with_metadata",
@@ -41,9 +66,14 @@
     "manifest": "simple_data_with_metadata/manifest_simple_data_with_metadata.txt",
     "dir": "simple_data_with_metadata",
     "input_data_location": ["irods"],
-    "tar_location": ["irods"]
-
-
+    "tar_location": ["irods"],
+    "last_good_write_path": "/simple_data_with_metadata/data/file_5.txt",
+    "last_good_write_json": {
+      "path": "",
+      "tar_file_end": 6144,
+      "files_written": 6,
+      "bytes_written": 60
+    }
   },
   {
     "name": "nested_data_with_metadata",
@@ -51,8 +81,14 @@
     "manifest": "nested_data_with_metadata/manifest_nested_data_with_metadata.txt",
     "dir": "nested_data_with_metadata",
     "input_data_location": ["irods"],
-    "tar_location": ["irods"]
-
+    "tar_location": ["irods"],
+    "last_good_write_path": "/nested_data_with_metadata/data/file_5.txt",
+    "last_good_write_json": {
+      "path": "",
+      "tar_file_end": 6144,
+      "files_written": 6,
+      "bytes_written": 60
+    }
   },
   {
     "name": "empty_folder_data_with_metadata",
@@ -60,10 +96,13 @@
     "manifest": "empty_folder_data_with_metadata/manifest_empty_folder_data_with_metadata.txt",
     "dir": "empty_folder_data_with_metadata",
     "input_data_location": ["irods"],
-    "tar_location": ["irods"]
-
+    "tar_location": ["irods"],
+    "last_good_write_path": "/empty_folder_data_with_metadata/data/not_empty_dir/file_5.txt",
+    "last_good_write_json": {
+      "path": "",
+      "tar_file_end": 6144,
+      "files_written": 6,
+      "bytes_written": 60
+    }
   }
-  
-  
-
 ]

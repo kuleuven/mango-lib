@@ -3,13 +3,15 @@ import os
 import random
 import string
 from pathlib import Path
+import json
 
 from irods.column import Criterion
 from irods.exception import DataObjectDoesNotExist
 from irods.helpers import make_session
 from irods.models import Collection, DataObject
+import tarfile
 
-INPUT_DATA = Path("tests/input_data")
+INPUT_DATA = Path("tests/archive/input_data")
 
 
 def setup_test_data_folder():
@@ -213,7 +215,11 @@ def upload_directory_to_iRODS(session, source, destination, suffix=""):
 
 
 def setup_case_data_irods(
-    session, folder_name: str, test_collection: str, suffix: str = ""
+    session,
+    folder_name: str,
+    test_collection: str,
+    suffix: str = "",
+    test_type=None,
 ):
     """Upload the local test data from folder_name to test_collection in iRODS. Optional: you can
     have variations by adding a suffix (or instance '_with_metadata')."""
@@ -232,6 +238,10 @@ def setup_case_data_irods(
     #     f"{test_collection}/{Path(source).name}{suffix}/data",
     #     f"{test_collection}/{Path(source).name}{suffix}"
     # )
+    if test_type != None:
+        create_restartable_tar_irods(
+            session, folder_name, test_type, test_collection, suffix
+        )
 
 
 def write_metadata_file(session, collection_path, filename, paths_to_write):
@@ -332,6 +342,35 @@ def add_random_collection_metadata(
         )
 
 
+def create_restartable_tar_irods(session, folder_name, test_type, destination, suffix=None):
+    if suffix:
+        folder_name = folder_name + "_with_metadata"
+    base_dir = INPUT_DATA / folder_name
+    data_dir = base_dir / "data"
+    tar_path = base_dir / "package.tar"
+    tests = {
+        "simple": [f"file_{i}.txt" for i in range(0, 6)],     # empty_folder, empty_folder_metadata
+        "strange": ["file_ .txt", "file_!.txt"],                             # strange characters
+        "empty": [f"not_empty_dir/file_{i}.txt" for i in range(0, 6)],     # simple, nested, nested_metadata
+    }
+    if suffix: 
+        print(f"Skipping tar for {folder_name}{suffix}")
+        return 
+
+    with tarfile.open(tar_path, "w") as tar:
+        for file in tests[test_type]:
+            filepath = data_dir / file
+
+            tar.add(filepath, arcname=f"{folder_name}/bag/data/{file}")
+            print("Adding to tar:", filepath)
+
+    print(f"Creating unfinished tar for {folder_name}{suffix}")
+
+    # if the input folder already exists this will get uploaded twice but it is not an issue atm
+    irods_path = f"{destination}/{folder_name}/package.tar"
+    session.data_objects.put(str(tar_path), irods_path)
+
+
 if __name__ == "__main__":  # so it does not run each time we run pytest
     setup_test_data_folder()
     setup_case_simple_data("simple_data")
@@ -348,13 +387,37 @@ if __name__ == "__main__":  # so it does not run each time we run pytest
                 "In order to create setup data in iRODS, please set the environment variable TEST_MANGO_TAR_COLLECTION to the path you want to create the data."
             )
         setup_test_collection(session, test_collection)
-        setup_case_data_irods(session, "simple_data", test_collection)
-        setup_case_data_irods(session, "strange_characters_data", test_collection)
-        setup_case_data_irods(session, "nested_data", test_collection)
-        setup_case_data_irods(session, "empty_folder_data", test_collection)
+        setup_case_data_irods(
+            session,
+            "simple_data",
+            test_collection,
+            test_type="simple",
+        )
+        setup_case_data_irods(
+            session,
+            "strange_characters_data",
+            test_collection,
+            test_type="strange",
+        )
+        setup_case_data_irods(
+            session,
+            "nested_data",
+            test_collection,
+            test_type="simple",
+        )
+        setup_case_data_irods(
+            session,
+            "empty_folder_data",
+            test_collection,
+            test_type="empty",
+        )
 
         setup_case_data_irods(
-            session, "simple_data", test_collection, suffix="_with_metadata"
+            session,
+            "simple_data",
+            test_collection,
+            suffix="_with_metadata",
+            test_type="simple",
         )
         add_random_dataobject_metadata(
             session,
@@ -373,6 +436,7 @@ if __name__ == "__main__":  # so it does not run each time we run pytest
             "nested_data",
             test_collection,
             suffix="_with_metadata",  # type: ignore
+            test_type="simple",
         )
         add_random_dataobject_metadata(
             session,
@@ -391,6 +455,7 @@ if __name__ == "__main__":  # so it does not run each time we run pytest
             "empty_folder_data",
             test_collection,
             suffix="_with_metadata",  # type: ignore
+            test_type="empty",
         )
         add_random_collection_metadata(
             session,

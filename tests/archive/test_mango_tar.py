@@ -1,6 +1,7 @@
 import hashlib
 import os
 import tarfile
+import json
 
 import pytest
 from irods.session import iRODSSession
@@ -8,7 +9,7 @@ from pytest_cases import fixture, parametrize_with_cases
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("TEST_MANGO_TAR_COLLECTION"),
-    reason="TEST_MANGO_TAR_COLLECTION environment variable is not set"
+    reason="TEST_MANGO_TAR_COLLECTION environment variable is not set",
 )
 
 
@@ -106,7 +107,7 @@ def test_irods_to_irods_tar(irods_session, path_to_tar, manifest):
 @parametrize_with_cases(
     "path_to_tar,manifest,folder_name", glob="*package_irods_to_irods"
 )
-def test_irods_to_irods_package(
+def test_package_irods_to_irods(
     irods_session, path_to_tar, manifest, folder_name, test_collection
 ):
     with path_to_tar.open("r") as fp:
@@ -156,3 +157,91 @@ def test_irods_to_irods_package(
         #         with tar.extractfile(member) as f:
         #             checksum_in_tar = calculate_sha256sum(f)
         #         assert checksum_in_manifest == checksum_in_tar
+
+
+
+@parametrize_with_cases(
+    "path_to_tar,restart_output,last_good_write",
+    glob="*restartable_tar_1",
+)
+def test_restartable_tar_1(
+    irods_session, path_to_tar, restart_output, test_collection, last_good_write, current_cases
+):
+
+    # use sequence unpacking to get the data from current_cases fixture
+    case_id, case_function, case_params = current_cases["path_to_tar"]
+    folder_name = case_params["irods_case"]["name"]
+    manifest_path = f"{test_collection}/{ case_params['irods_case']['manifest']}"
+
+    # check restart_output
+    assert not restart_output["ok"]
+    assert isinstance(restart_output["error"], IOError)
+
+    # check the integrity of unfinished tar 
+    with path_to_tar.open("r") as fp:
+        assert tarfile.is_tarfile(fp)
+        with tarfile.open(fileobj=fp) as tar:
+            tarred_files = tar.getnames()
+            for line in get_irods_manifest_lines(irods_session, manifest_path):
+                checksum_in_manifest, size, file = [item.strip() for item in line]
+                tarred_file = file.removeprefix(f"{test_collection}/{folder_name}/data/")
+                assert tarred_file in tarred_files
+                member = tar.getmember(tarred_file)
+                assert member.size == int(size)
+                with tar.extractfile(member) as f:
+                    checksum_in_tar = calculate_sha256sum(f)
+                assert checksum_in_manifest == checksum_in_tar
+                if f"/{folder_name}/data/{tarred_file}" == last_good_write:
+                    break
+
+    # check the last_good_write file
+    with open(restart_output["last_good_write"], "r") as fp:
+        data = json.load(fp)
+        assert data["path"] == f"{test_collection}{last_good_write}"
+
+
+@parametrize_with_cases("path_to_tar,restart_output", glob="*restartable_tar_2")
+def test_restartable_tar_2(irods_session, path_to_tar, restart_output, test_collection, current_cases):
+
+
+    # use sequence unpacking to get the data from current_cases fixture
+    case_id, case_function, case_params = current_cases["path_to_tar"]
+    folder_name = case_params["irods_case"]["name"]
+    manifest_path = f"{test_collection}/{ case_params['irods_case']['manifest']}"
+
+    
+    assert restart_output["ok"]
+
+
+    with path_to_tar.open("r") as fp:
+        assert tarfile.is_tarfile(fp)
+        with tarfile.open(fileobj=fp) as tar:
+            tarred_files = tar.getnames()
+            for line in get_irods_manifest_lines(irods_session, manifest_path):
+                checksum_in_manifest, size, file = [item.strip() for item in line]
+                tarred_file = file.removeprefix(f"{test_collection}/{folder_name}/data/")
+                assert tarred_file in tarred_files
+                member = tar.getmember(tarred_file)
+                assert member.size == int(size)
+                with tar.extractfile(member) as f:
+                    checksum_in_tar = calculate_sha256sum(f)
+                assert checksum_in_manifest == checksum_in_tar
+        fp.seek(0)
+        metadata_objects_path = (
+            f"{test_collection}/{folder_name}/dataobject_metadata.txt"
+        )
+        metadata_collections_path = (
+            f"{test_collection}/{folder_name}/collection_metadata.txt"
+        )
+
+        if irods_session.collections.exists(metadata_objects_path):
+            for line in get_metadata_lines(irods_session, metadata_objects_path):
+                assert f"{folder_name}/bag/data{line}.metadata.json" in tarred_files
+        fp.seek(0)
+        if irods_session.collections.exists(metadata_collections_path):
+            for line in get_metadata_lines(irods_session, metadata_collections_path):
+                if line == "/data":  # if there is metadata on the root collection
+                    collection_json = ".metadata.json"
+                else:
+                    collection_json = f"/{line.split('/')[-1]}.metadata.json"
+                assert f"{folder_name}/bag/data{line}{collection_json}" in tarred_files
